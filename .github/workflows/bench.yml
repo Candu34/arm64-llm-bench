@@ -1,0 +1,60 @@
+name: arm64-llm-bench
+on:
+  workflow_dispatch:
+    inputs:
+      threads:
+        description: "Threads for both engines"
+        default: "4"
+jobs:
+  bench:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: CPU info
+        run: |
+          lscpu
+          grep -m1 Features /proc/cpuinfo   # look for asimddp (DotProd)
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - name: Build llama.cpp
+        run: |
+          git clone --depth 1 https://github.com/ggml-org/llama.cpp $HOME/llama.cpp
+          cmake -S $HOME/llama.cpp -B $HOME/llama.cpp/build -DCMAKE_BUILD_TYPE=Release -DLLAMA_CURL=OFF
+          cmake --build $HOME/llama.cpp/build -j4 --target llama-bench
+
+      - name: Build llama3.java
+        run: |
+          git clone --depth 1 https://github.com/mukel/llama3.java $HOME/llama3.java
+          make -C $HOME/llama3.java jar
+
+      - name: Download models (same files for both engines)
+        run: |
+          REPO=mukel/Llama-3.2-1B-Instruct-GGUF
+          mkdir -p $HOME/models
+          FILES=$(curl -s https://huggingface.co/api/models/$REPO | grep -oE '"rfilename":"[^"]+\.gguf"' | cut -d'"' -f4)
+          echo "Available: $FILES"
+          for Q in Q8_0 Q4_0; do
+            F=$(echo "$FILES" | grep "$Q" | head -1)
+            [ -n "$F" ] || { echo "no $Q file found"; exit 1; }
+            curl -sL -o $HOME/models/Llama-3.2-1B-$Q.gguf "https://huggingface.co/$REPO/resolve/main/$F"
+          done
+          ls -lh $HOME/models
+
+      - name: Benchmark
+        run: |
+          chmod +x bench.sh
+          for Q in Q8_0 Q4_0; do
+            ./bench.sh $HOME/models/Llama-3.2-1B-$Q.gguf ${{ inputs.threads }} 5
+            ./bench.sh $HOME/models/Llama-3.2-1B-$Q.gguf 1 3
+          done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bench-results
+          path: results_*/
