@@ -28,6 +28,12 @@ jobs:
           cmake -S $HOME/llama.cpp -B $HOME/llama.cpp/build -DCMAKE_BUILD_TYPE=Release -DLLAMA_CURL=OFF
           cmake --build $HOME/llama.cpp/build -j4 --target llama-bench
 
+      - name: Build llama.cpp limited to Pi 5 features (DotProd, no i8mm/SVE)
+        run: |
+          cmake -S $HOME/llama.cpp -B $HOME/llama.cpp/build-a76 -DCMAKE_BUILD_TYPE=Release \
+            -DGGML_NATIVE=OFF -DGGML_CPU_ARM_ARCH=armv8.2-a+dotprod -DLLAMA_CURL=OFF
+          cmake --build $HOME/llama.cpp/build-a76 -j4 --target llama-bench
+
       - name: Build llama3.java
         run: |
           git clone --depth 1 https://github.com/mukel/llama3.java $HOME/llama3.java
@@ -46,12 +52,21 @@ jobs:
           done
           ls -lh $HOME/models
 
-      - name: Benchmark
+      - name: Benchmark (native build for this CPU)
         run: |
           chmod +x bench.sh
           for Q in Q8_0 Q4_0; do
-            ./bench.sh $HOME/models/Llama-3.2-1B-$Q.gguf ${{ inputs.threads }} 5
-            ./bench.sh $HOME/models/Llama-3.2-1B-$Q.gguf 1 3
+            TAG=native ./bench.sh $HOME/models/Llama-3.2-1B-$Q.gguf ${{ inputs.threads }} 5
+            TAG=native ./bench.sh $HOME/models/Llama-3.2-1B-$Q.gguf 1 3
+          done
+
+      - name: Benchmark (llama.cpp limited to Pi 5 features)
+        env:
+          LLAMA_BENCH: /home/runner/llama.cpp/build-a76/bin/llama-bench
+        run: |
+          for Q in Q8_0 Q4_0; do
+            TAG=pi5like ./bench.sh $HOME/models/Llama-3.2-1B-$Q.gguf ${{ inputs.threads }} 5
+            TAG=pi5like ./bench.sh $HOME/models/Llama-3.2-1B-$Q.gguf 1 3
           done
 
       - uses: actions/upload-artifact@v4

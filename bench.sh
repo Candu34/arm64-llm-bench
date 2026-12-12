@@ -13,7 +13,7 @@ GEN_TOKENS=128
 
 LLAMA_BENCH="${LLAMA_BENCH:-$HOME/llama.cpp/build/bin/llama-bench}"
 LLAMA3_JAR="${LLAMA3_JAR:-$HOME/llama3.java/llama3.jar}"
-OUT="results_$(basename "$MODEL" .gguf)_t${THREADS}_$(date +%Y%m%d_%H%M%S)"
+OUT="results_${TAG:+${TAG}_}$(basename "$MODEL" .gguf)_t${THREADS}_$(date +%Y%m%d_%H%M%S)"
 mkdir -p "$OUT"
 
 echo "== Machine =="
